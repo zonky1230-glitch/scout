@@ -47,7 +47,7 @@ public class Overlay {
     /** White-pink for slightly sus, deep red for very sus. */
     static int color(Detector.Info i) {
         double t = i.rating().equals("CONFIRMED") ? 1
-                : Math.max(0, Math.min(1, i.score() / (2.0 * Math.max(1, Scout.config.susScore))));
+                : Math.max(0, Math.min(1, (i.score() - Scout.config.susScore) / (2.0 * Math.max(1, Scout.config.susScore))));
         int fade = (int) (220 * (1 - t));
         return 0xFF000000 | (255 << 16) | (fade << 8) | fade;
     }

@@ -15,6 +15,7 @@ import net.minecraft.entity.passive.TameableEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.vehicle.AbstractBoatEntity;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.WorldChunk;
 
@@ -84,7 +85,9 @@ public class Detector {
         Info i = info((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4);
         String before = i.rating();
         double age = System.currentTimeMillis() - i.liveTime;
-        i.live = Math.min(20, i.live * Math.max(0, 1 - age / LIVE_MS) + weight);
+        double old = i.live * Math.max(0, 1 - age / LIVE_MS);
+        double cap = type.equals("block update") ? Math.max(old, 3) : 20;
+        i.live = Math.min(cap, old + weight);
         i.liveTime = System.currentTimeMillis();
         i.reasons.add(type);
         if (!before.equals(i.rating()) && i.rating().equals("LIKELY")) {
@@ -168,10 +171,25 @@ public class Detector {
         if (b instanceof ShulkerBoxBlock || b == Blocks.ENDER_CHEST || b == Blocks.BEACON) return 10;
         if (b instanceof BedBlock || b == Blocks.ENCHANTING_TABLE || b == Blocks.ANVIL) return 5;
         if (b == Blocks.CRAFTING_TABLE || b == Blocks.FURNACE || b == Blocks.BLAST_FURNACE
-                || b == Blocks.HOPPER || b == Blocks.OBSIDIAN || b == Blocks.NETHER_PORTAL) return 3;
+                || b == Blocks.HOPPER || b == Blocks.NETHER_PORTAL) return 3;
         if (b == Blocks.CHEST || b == Blocks.BARREL || b == Blocks.LADDER) return 2;
-        if (b == Blocks.TORCH || b == Blocks.WALL_TORCH || b == Blocks.COBBLESTONE) return 1;
+        if (b == Blocks.TORCH || b == Blocks.WALL_TORCH) return 1;
         return 0;
+    }
+
+    private static boolean structureMarker(BlockState s) {
+        return s.isOf(Blocks.SPAWNER) || s.isOf(Blocks.TRIAL_SPAWNER) || s.isOf(Blocks.VAULT)
+                || s.isOf(Blocks.RAIL) || s.isOf(Blocks.BELL) || s.isOf(Blocks.DIRT_PATH);
+    }
+
+    /** Anti-xray fakes are usually fully buried, so require an open neighbour. */
+    private boolean exposed(ClientWorld world, BlockPos pos) {
+        for (Direction side : Direction.values()) {
+            BlockPos next = pos.offset(side);
+            if (world.getChunkManager().getWorldChunk(next.getX() >> 4, next.getZ() >> 4, false) == null) continue;
+            if (!world.getBlockState(next).isOpaqueFullCube()) return true;
+        }
+        return false;
     }
 
     private void scanChunk(ClientWorld world, int cx, int cz) {
@@ -181,16 +199,26 @@ public class Detector {
         // Count each kind of block once per chunk, so one village wall does not max the score.
         Map<Block, Integer> found = new HashMap<>();
         ChunkSection[] sections = chunk.getSectionArray();
-        for (ChunkSection section : sections) {
+        boolean structure = false;
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        for (int index = 0; index < sections.length; index++) {
+            ChunkSection section = sections[index];
+            if (!section.isEmpty() && section.hasAny(Detector::structureMarker)) structure = true;
             if (section.isEmpty() || !section.hasAny(s -> weight(s) > 0)) continue;
             for (int x = 0; x < 16; x++)
                 for (int y = 0; y < 16; y++)
                     for (int z = 0; z < 16; z++) {
                         BlockState s = section.getBlockState(x, y, z);
                         int w = weight(s);
-                        if (w > 0) found.put(s.getBlock(), w);
+                        if (w > 0 && exposed(world, pos.set((cx << 4) + x,
+                                (world.sectionIndexToCoord(index) << 4) + y, (cz << 4) + z))) {
+                            found.put(s.getBlock(), w);
+                        }
                     }
         }
+        // Villages, mineshafts, dungeons and trial chambers have their own chests and torches.
+        // Keep only things those do not generate.
+        if (structure) found.values().removeIf(w -> w < 10);
         int score = found.values().stream().mapToInt(Integer::intValue).sum();
         List<String> why = new ArrayList<>();
         found.keySet().forEach(b -> why.add(b.getName().getString()));
@@ -229,7 +257,7 @@ public class Detector {
 
     public List<Info> top(int n) {
         return chunks.values().stream()
-                .filter(i -> i.score() > 0)
+                .filter(i -> i.score() >= Scout.config.susScore || i.rating().equals("CONFIRMED"))
                 .sorted(Comparator.comparingDouble(Info::score).reversed())
                 .limit(n)
                 .toList();
