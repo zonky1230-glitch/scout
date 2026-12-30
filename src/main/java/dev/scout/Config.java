@@ -18,6 +18,8 @@ public class Config {
     public boolean logger = false;
     public boolean overlay = true;
     public boolean stopOnSus = true;
+    public boolean coords = true;
+    public double freecamSpeed = 10;
 
     public String rtpCommand = "/rtp";
     public int rtpDelaySeconds = 30;

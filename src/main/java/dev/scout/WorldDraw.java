@@ -14,7 +14,9 @@ public class WorldDraw {
         if (!c.enabled || client.world == null || client.player == null) return;
 
         // Tracers start just in front of the camera so they appear at the crosshair.
-        Vec3d from = client.player.getCameraPosVec(1f).add(client.player.getRotationVec(1f));
+        Vec3d from = Scout.freecam.active()
+                ? Scout.freecam.pos.add(Vec3d.fromPolar(Scout.freecam.pitch, Scout.freecam.yaw))
+                : client.player.getCameraPosVec(1f).add(client.player.getRotationVec(1f));
 
         for (PlayerEntity p : client.world.getPlayers()) {
             if (p == client.player || c.isFriend(p.getName().getString())) continue;
@@ -31,7 +33,9 @@ public class WorldDraw {
         double y = Math.floor(client.player.getY()) - 1;
         for (Detector.Info i : Scout.detector.top(30)) {
             Box box = new Box(i.x * 16, y, i.z * 16, i.x * 16 + 16, y + 0.2, i.z * 16 + 16);
-            GizmoDrawing.box(box, DrawStyle.stroked(Overlay.color(i), 2f)).ignoreOcclusion();
+            int color = Overlay.color(i);
+            GizmoDrawing.box(box, DrawStyle.filledAndStroked(color, 2f, (color & 0x00FFFFFF) | 0x50000000))
+                    .ignoreOcclusion();
         }
     }
 }

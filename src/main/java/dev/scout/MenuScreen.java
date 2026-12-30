@@ -5,6 +5,9 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.text.Text;
 
 import java.util.function.BooleanSupplier;
@@ -12,6 +15,8 @@ import java.util.function.Consumer;
 
 public class MenuScreen extends Screen {
     private int top;
+    private boolean binding;
+    private ButtonWidget keyButton;
 
     public MenuScreen() { super(Text.literal("Scout")); }
 
@@ -19,35 +24,48 @@ public class MenuScreen extends Screen {
     protected void init() {
         Config c = Scout.config;
         int left = width / 2 - 155, right = width / 2 + 5;
-        top = Math.max(16, height / 2 - 112);
+        top = Math.max(14, height / 2 - 120);
 
         toggle(left, top, "Scout (master)", () -> c.enabled, v -> c.enabled = v);
         toggle(right, top, "Auto RTP", () -> Scout.rtp.running(), v -> {
             if (v) Scout.rtp.start(); else Scout.rtp.stop("switched off");
         });
-        toggle(left, top + 22, "Player ESP", () -> c.esp, v -> c.esp = v);
-        toggle(right, top + 22, "Tracers", () -> c.tracers, v -> c.tracers = v);
-        toggle(left, top + 44, "Alerts", () -> c.alerts, v -> c.alerts = v);
-        toggle(right, top + 44, "Under-zero detector", () -> c.underDetector, v -> c.underDetector = v);
-        toggle(left, top + 66, "Trace finder", () -> c.traceFinder, v -> c.traceFinder = v);
-        toggle(right, top + 66, "Heatmap", () -> c.heatmap, v -> c.heatmap = v);
-        toggle(left, top + 88, "Signal logger", () -> c.logger, v -> c.logger = v);
-        toggle(right, top + 88, "On-screen list", () -> c.overlay, v -> c.overlay = v);
-        toggle(left, top + 110, "Stop RTP when sus", () -> c.stopOnSus, v -> c.stopOnSus = v);
+        toggle(left, top + 20, "Player ESP", () -> c.esp, v -> c.esp = v);
+        toggle(right, top + 20, "Tracers", () -> c.tracers, v -> c.tracers = v);
+        toggle(left, top + 40, "Alerts", () -> c.alerts, v -> c.alerts = v);
+        toggle(right, top + 40, "Under-zero detector", () -> c.underDetector, v -> c.underDetector = v);
+        toggle(left, top + 60, "Trace finder", () -> c.traceFinder, v -> c.traceFinder = v);
+        toggle(right, top + 60, "Heatmap", () -> c.heatmap, v -> c.heatmap = v);
+        toggle(left, top + 80, "Signal logger", () -> c.logger, v -> c.logger = v);
+        toggle(right, top + 80, "On-screen list", () -> c.overlay, v -> c.overlay = v);
+        toggle(left, top + 100, "Stop RTP when sus", () -> c.stopOnSus, v -> c.stopOnSus = v);
         addDrawableChild(ButtonWidget.builder(Text.literal("Scan now"), b -> {
             Scout.detector.startScan(client);
             close();
-        }).dimensions(right, top + 110, 150, 20).build());
+        }).dimensions(right, top + 100, 150, 20).build());
 
-        field(left, top + 146, 150, "RTP command", c.rtpCommand, v -> c.rtpCommand = v);
-        field(right, top + 146, 70, "Delay (s)", String.valueOf(c.rtpDelaySeconds),
+        toggle(left, top + 120, "Freecam", () -> Scout.freecam.active(), v -> Scout.freecam.set(v));
+        binding = false;
+        keyButton = ButtonWidget.builder(keyLabel(), b -> {
+            binding = true;
+            b.setMessage(Text.literal("Press a key (Esc cancels)"));
+        }).dimensions(right, top + 120, 150, 20).build();
+        addDrawableChild(keyButton);
+        toggle(left, top + 140, "Coordinates", () -> c.coords, v -> c.coords = v);
+
+        field(left, top + 172, 150, "RTP command", c.rtpCommand, v -> c.rtpCommand = v);
+        field(right, top + 172, 70, "Delay (s)", String.valueOf(c.rtpDelaySeconds),
                 v -> c.rtpDelaySeconds = number(v, c.rtpDelaySeconds));
-        field(right + 80, top + 146, 70, "Load wait (s)", String.valueOf(c.settleSeconds),
+        field(right + 80, top + 172, 70, "Load wait (s)", String.valueOf(c.settleSeconds),
                 v -> c.settleSeconds = number(v, c.settleSeconds));
-        field(left, top + 180, 310, "Friends (comma separated)", c.friends, v -> c.friends = v);
+        field(left, top + 202, 310, "Friends (comma separated)", c.friends, v -> c.friends = v);
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> close())
-                .dimensions(width / 2 - 75, top + 206, 150, 20).build());
+                .dimensions(right, top + 140, 150, 20).build());
+    }
+
+    private static Text keyLabel() {
+        return Text.literal("Freecam key: ").append(Scout.freecamKey.getBoundKeyLocalizedText());
     }
 
     private static int number(String s, int fallback) {
@@ -77,16 +95,26 @@ public class MenuScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top - 12, 0xFFFFFFFF);
-        int left = width / 2 - 155, right = width / 2 + 5, y = top + 135;
+        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top - 11, 0xFFFFFFFF);
+        int left = width / 2 - 155, right = width / 2 + 5, y = top + 162;
         context.drawTextWithShadow(textRenderer, "RTP command", left, y, 0xFFAAAAAA);
         context.drawTextWithShadow(textRenderer, "Delay (s)", right, y, 0xFFAAAAAA);
         context.drawTextWithShadow(textRenderer, "Load wait (s)", right + 80, y, 0xFFAAAAAA);
-        context.drawTextWithShadow(textRenderer, "Friends (comma separated)", left, top + 169, 0xFFAAAAAA);
+        context.drawTextWithShadow(textRenderer, "Friends (comma separated)", left, top + 192, 0xFFAAAAAA);
     }
 
     @Override
     public boolean keyPressed(KeyInput input) {
+        if (binding) {
+            binding = false;
+            if (input.key() != GLFW.GLFW_KEY_ESCAPE) {
+                Scout.freecamKey.setBoundKey(InputUtil.fromKeyCode(input));
+                KeyBinding.updateKeysByCode();
+                client.options.write();
+            }
+            keyButton.setMessage(keyLabel());
+            return true;
+        }
         if (Scout.menuKey.matchesKey(input)) {
             close();
             return true;

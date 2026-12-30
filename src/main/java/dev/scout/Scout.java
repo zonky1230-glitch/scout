@@ -15,14 +15,18 @@ public class Scout implements ClientModInitializer {
     public static Config config;
     public static final Detector detector = new Detector();
     public static final RtpMacro rtp = new RtpMacro();
-    public static KeyBinding menuKey;
+    public static final Freecam freecam = new Freecam();
+    public static KeyBinding menuKey, freecamKey;
 
     @Override
     public void onInitializeClient() {
         config = Config.load();
+        KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("scout", "main"));
+        freecamKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.scout.freecam", GLFW.GLFW_KEY_G, category));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.scout.menu", GLFW.GLFW_KEY_RIGHT_SHIFT,
-                KeyBinding.Category.create(Identifier.of("scout", "main"))));
+                category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (menuKey.wasPressed()) {
@@ -30,9 +34,12 @@ public class Scout implements ClientModInitializer {
             }
             if (client.world == null || client.player == null) {
                 detector.reset();
+                freecam.set(false);
                 rtp.stop(null);
                 return;
             }
+            while (freecamKey.wasPressed()) freecam.set(!freecam.active());
+            freecam.tick(client);
             detector.tick(client);
             rtp.tick(client);
         });
