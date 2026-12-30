@@ -35,6 +35,21 @@ public class Detector {
         public int trace;            // score from the last chunk scan
         public long liveTime, confirmedTime;
         public final Set<String> reasons = new LinkedHashSet<>();
+        final Map<String, Long> liveSigns = new HashMap<>();
+        final Set<String> traceSigns = new HashSet<>();
+        boolean strongTrace;
+        long strongLiveTime;
+
+        /** Enough independent clues, or one very strong one. */
+        public boolean flagged() {
+            if (rating().equals("CONFIRMED")) return true;
+            if (score() < Scout.config.susScore) return false;
+            long now = System.currentTimeMillis();
+            if (strongTrace || now - strongLiveTime < LIVE_MS) return true;
+            Set<String> signs = new HashSet<>(traceSigns);
+            liveSigns.forEach((sign, time) -> { if (now - time < LIVE_MS) signs.add(sign); });
+            return signs.size() >= Scout.config.minSigns;
+        }
 
         Info(int x, int z) { this.x = x; this.z = z; }
 
@@ -45,9 +60,7 @@ public class Detector {
 
         public String rating() {
             if (System.currentTimeMillis() - confirmedTime < LIVE_MS) return "CONFIRMED";
-            double s = score();
-            if (s >= Scout.config.susScore) return "LIKELY";
-            return s > 0 ? "POSSIBLE" : "NOTHING";
+            return score() > 0 ? "SIGNS" : "NOTHING";
         }
     }
 
@@ -55,6 +68,19 @@ public class Detector {
     private final ArrayDeque<int[]> scanQueue = new ArrayDeque<>();
     private final Set<UUID> seenPlayers = new HashSet<>();
     private ClientWorld lastWorld;
+    private final Map<BlockPos, Long> ownActions = new HashMap<>();
+
+    /** Remember where you mined or used a block so it is not blamed on someone else. */
+    public void ownAction(BlockPos pos) {
+        ownActions.put(pos.toImmutable(), System.currentTimeMillis());
+    }
+
+    private boolean causedByYou(double x, double y, double z) {
+        long now = System.currentTimeMillis();
+        ownActions.values().removeIf(time -> now - time > 10_000);
+        return ownActions.keySet().stream()
+                .anyMatch(p -> p.getSquaredDistance(x, y, z) < 36);
+    }
     private int ticks;
 
     public boolean scanning() { return !scanQueue.isEmpty(); }
@@ -63,6 +89,7 @@ public class Detector {
         chunks.clear();
         scanQueue.clear();
         seenPlayers.clear();
+        ownActions.clear();
         lastWorld = null;
     }
 
@@ -77,21 +104,27 @@ public class Detector {
         if (client.player == null || !Scout.config.enabled) return;
         if (y >= Scout.config.yLimit) return;
         // Ignore things you caused yourself.
-        if (client.player.squaredDistanceTo(x, y, z) < 64) return;
+        if (client.player.squaredDistanceTo(x, y, z) < 64 || causedByYou(x, y, z)) return;
 
         if (Scout.config.logger) log(type, x, y, z);
         if (!Scout.config.underDetector) return;
 
         Info i = info((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4);
-        String before = i.rating();
+        boolean wasFlagged = i.flagged();
         double age = System.currentTimeMillis() - i.liveTime;
         double old = i.live * Math.max(0, 1 - age / LIVE_MS);
         double cap = type.equals("block update") ? Math.max(old, 3) : 20;
         i.live = Math.min(cap, old + weight);
         i.liveTime = System.currentTimeMillis();
         i.reasons.add(type);
-        if (!before.equals(i.rating()) && i.rating().equals("LIKELY")) {
-            alert("LIKELY player below Y=" + Scout.config.yLimit + " near "
+        // A block update usually comes with another event, so it is not its own sign.
+        String sign = type.equals("breaking") ? "breaking"
+                : type.matches("sound block\\.(chest|barrel|ender_chest|shulker_box)\\..*") ? "container"
+                : type.startsWith("sound ") ? "sound" : null;
+        if (sign != null) i.liveSigns.put(sign, i.liveTime);
+        if (type.equals("breaking")) i.strongLiveTime = i.liveTime;
+        if (!wasFlagged && i.flagged()) {
+            alert("LIKELY activity below Y=" + Scout.config.yLimit + " near "
                     + (int) x + " " + (int) y + " " + (int) z + " (" + type + ")");
         }
     }
@@ -143,7 +176,11 @@ public class Detector {
     public void startScan(MinecraftClient client) {
         if (client.player == null || client.world == null) return;
         scanQueue.clear();
-        chunks.values().forEach(i -> i.trace = 0);
+        chunks.values().forEach(i -> {
+            i.trace = 0;
+            i.traceSigns.clear();
+            i.strongTrace = false;
+        });
         if (!Scout.config.traceFinder) return;
         int px = client.player.getBlockX() >> 4, pz = client.player.getBlockZ() >> 4;
         int r = client.options.getViewDistance().getValue();
@@ -162,7 +199,8 @@ public class Detector {
             else if (e instanceof TameableEntity t && t.isTamed()) what = "pet";
             if (what == null) continue;
             Info i = info(e.getBlockX() >> 4, e.getBlockZ() >> 4);
-            if (i.reasons.add(what)) i.trace += 2;
+            i.reasons.add(what);
+            if (i.traceSigns.add("entities")) i.trace += 2;
         }
     }
 
@@ -223,13 +261,18 @@ public class Detector {
         List<String> why = new ArrayList<>();
         found.keySet().forEach(b -> why.add(b.getName().getString()));
 
-        if (hasShaft(world, cx, cz)) {
+        boolean blocks = score > 0, strong = found.containsValue(10);
+        boolean shaft = hasShaft(world, cx, cz);
+        if (shaft) {
             score += 5;
             why.add("1x1 shaft");
         }
         if (score > 0) {
             Info i = info(cx, cz);
             i.trace += score;
+            if (blocks) i.traceSigns.add("blocks");
+            if (shaft) i.traceSigns.add("shaft");
+            i.strongTrace |= strong;
             i.reasons.addAll(why);
         }
     }
@@ -257,7 +300,7 @@ public class Detector {
 
     public List<Info> top(int n) {
         return chunks.values().stream()
-                .filter(i -> i.score() >= Scout.config.susScore || i.rating().equals("CONFIRMED"))
+                .filter(Info::flagged)
                 .sorted(Comparator.comparingDouble(Info::score).reversed())
                 .limit(n)
                 .toList();

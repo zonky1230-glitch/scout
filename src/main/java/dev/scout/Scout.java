@@ -1,6 +1,10 @@
 package dev.scout;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.util.ActionResult;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -27,6 +31,19 @@ public class Scout implements ClientModInitializer {
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.scout.menu", GLFW.GLFW_KEY_RIGHT_SHIFT,
                 category));
+
+        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
+            if (world.isClient()) detector.ownAction(pos);
+            return ActionResult.PASS;
+        });
+        UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if (world.isClient()) {
+                detector.ownAction(hit.getBlockPos());
+                detector.ownAction(hit.getBlockPos().offset(hit.getSide()));
+            }
+            return ActionResult.PASS;
+        });
+        ClientReceiveMessageEvents.GAME.register((text, overlay) -> rtp.onServerMessage(text.getString()));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (menuKey.wasPressed()) {

@@ -53,19 +53,31 @@ public class MenuScreen extends Screen {
         addDrawableChild(keyButton);
         toggle(left, top + 140, "Coordinates", () -> c.coords, v -> c.coords = v);
 
+        addDrawableChild(ButtonWidget.builder(strictness(c.minSigns), b -> {
+            c.minSigns = c.minSigns % 3 + 1;
+            b.setMessage(strictness(c.minSigns));
+        }).dimensions(right, top + 160 - 20, 150, 20).build());
+
         field(left, top + 172, 150, "RTP command", c.rtpCommand, v -> c.rtpCommand = v);
         field(right, top + 172, 70, "Delay (s)", String.valueOf(c.rtpDelaySeconds),
                 v -> c.rtpDelaySeconds = number(v, c.rtpDelaySeconds));
         field(right + 80, top + 172, 70, "Load wait (s)", String.valueOf(c.settleSeconds),
                 v -> c.settleSeconds = number(v, c.settleSeconds));
-        field(left, top + 202, 310, "Friends (comma separated)", c.friends, v -> c.friends = v);
+        field(left, top + 202, 230, "Friends (comma separated)", c.friends, v -> c.friends = v);
+        field(right + 80, top + 202, 70, "Max RTPs (0 = no limit)", String.valueOf(c.maxRtps),
+                v -> c.maxRtps = number(v, c.maxRtps));
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> close())
-                .dimensions(right, top + 140, 150, 20).build());
+                .dimensions(right + 100, top - 14, 50, 13).build());
     }
 
     private static Text keyLabel() {
         return Text.literal("Freecam key: ").append(Scout.freecamKey.getBoundKeyLocalizedText());
+    }
+
+    private static Text strictness(int signs) {
+        String name = signs <= 1 ? "Sensitive" : signs == 2 ? "Normal" : "Strict";
+        return Text.literal("Flagging: " + name);
     }
 
     private static int number(String s, int fallback) {
@@ -101,6 +113,7 @@ public class MenuScreen extends Screen {
         context.drawTextWithShadow(textRenderer, "Delay (s)", right, y, 0xFFAAAAAA);
         context.drawTextWithShadow(textRenderer, "Load wait (s)", right + 80, y, 0xFFAAAAAA);
         context.drawTextWithShadow(textRenderer, "Friends (comma separated)", left, top + 192, 0xFFAAAAAA);
+        context.drawTextWithShadow(textRenderer, "Max RTPs", right + 80, top + 192, 0xFFAAAAAA);
     }
 
     @Override

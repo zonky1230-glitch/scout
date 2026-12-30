@@ -26,6 +26,8 @@ public class Config {
     public int settleSeconds = 8;
     public int yLimit = 0;
     public int susScore = 6;
+    public int minSigns = 2;
+    public int maxRtps = 100;
     public String friends = "";
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

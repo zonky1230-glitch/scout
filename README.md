@@ -3,7 +3,7 @@
 ## Build
 Option A (on a PC): install JDK 25, open this folder in a terminal, run
 `gradlew.bat build` (Windows) or `./gradlew build` (Mac/Linux).
-The mod is `build/libs/scout-1.2.0.jar`.
+The mod is `build/libs/scout-1.3.0.jar`.
 
 Option B (in a browser): upload the whole folder, including `.github`, to a new
 GitHub repository. Open the Actions tab, wait for "build", download `scout-mod`.

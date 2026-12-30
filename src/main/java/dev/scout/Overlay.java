@@ -18,7 +18,7 @@ public class Overlay {
         context.drawTextWithShadow(client.textRenderer, head, 4, y, 0xFF55FFFF);
         for (Detector.Info i : Scout.detector.top(5)) {
             y += 10;
-            String line = i.rating() + "  " + (i.x * 16 + 8) + " / " + (i.z * 16 + 8) + "  "
+            String line = (i.rating().equals("CONFIRMED") ? "CONFIRMED" : "LIKELY") + "  " + (i.x * 16 + 8) + " / " + (i.z * 16 + 8) + "  "
                     + i.reasons.stream().limit(3).reduce((a, b) -> a + ", " + b).orElse("");
             context.drawTextWithShadow(client.textRenderer, line, 4, y, color(i));
         }
