@@ -28,6 +28,7 @@ import java.util.*;
 /** Collects signals per chunk and rates them. */
 public class Detector {
     private static final long LIVE_MS = 120_000;
+    private static final long SCAN_BUDGET_NANOS = 3_000_000; // 3 ms per tick
 
     public static class Info {
         public final int x, z;
@@ -87,6 +88,8 @@ public class Detector {
 
     public void reset() {
         chunks.clear();
+        flaggedCache = List.of();
+        flaggedTime = 0;
         scanQueue.clear();
         seenPlayers.clear();
         ownActions.clear();
@@ -143,7 +146,8 @@ public class Detector {
             return;
         }
         if (++ticks % 10 == 0) checkPlayers(client);
-        for (int n = 0; n < 4 && !scanQueue.isEmpty(); n++) {
+        long deadline = System.nanoTime() + SCAN_BUDGET_NANOS;
+        while (!scanQueue.isEmpty() && System.nanoTime() < deadline) {
             int[] c = scanQueue.poll();
             scanChunk(client.world, c[0], c[1]);
         }
@@ -279,31 +283,50 @@ public class Detector {
 
     /** A straight 1x1 hole at least 12 blocks deep, walled on all four sides. */
     private boolean hasShaft(ClientWorld world, int cx, int cz) {
-        BlockPos.Mutable pos = new BlockPos.Mutable();
+        WorldChunk chunk = world.getChunkManager().getWorldChunk(cx, cz, false);
+        if (chunk == null) return false;
+        ChunkSection[] sections = chunk.getSectionArray();
         int bottom = world.getBottomY();
-        for (int x = 1; x < 15; x++) {
-            for (int z = 1; z < 15; z++) {
-                int wx = (cx << 4) + x, wz = (cz << 4) + z, run = 0;
-                for (int y = bottom; y < 128; y++) {
-                    boolean hole = world.getBlockState(pos.set(wx, y, wz)).isAir()
-                            && !world.getBlockState(pos.set(wx + 1, y, wz)).isAir()
-                            && !world.getBlockState(pos.set(wx - 1, y, wz)).isAir()
-                            && !world.getBlockState(pos.set(wx, y, wz + 1)).isAir()
-                            && !world.getBlockState(pos.set(wx, y, wz - 1)).isAir();
-                    run = hole ? run + 1 : 0;
-                    if (run >= 12) return true;
+        int top = Math.min(128, bottom + sections.length * 16);
+        int[] run = new int[256];
+        for (int y = bottom; y < top; y++) {
+            ChunkSection section = sections[(y - bottom) >> 4];
+            if (section.isEmpty()) { // all air, so there are no walls
+                Arrays.fill(run, 0);
+                y += 15 - ((y - bottom) & 15);
+                continue;
+            }
+            int ly = (y - bottom) & 15;
+            for (int x = 1; x < 15; x++) {
+                for (int z = 1; z < 15; z++) {
+                    int column = x * 16 + z;
+                    boolean hole = section.getBlockState(x, ly, z).isAir()
+                            && !section.getBlockState(x + 1, ly, z).isAir()
+                            && !section.getBlockState(x - 1, ly, z).isAir()
+                            && !section.getBlockState(x, ly, z + 1).isAir()
+                            && !section.getBlockState(x, ly, z - 1).isAir();
+                    run[column] = hole ? run[column] + 1 : 0;
+                    if (run[column] >= 12) return true;
                 }
             }
         }
         return false;
     }
 
+    private List<Info> flaggedCache = List.of();
+    private long flaggedTime;
+
     public List<Info> top(int n) {
-        return chunks.values().stream()
-                .filter(Info::flagged)
-                .sorted(Comparator.comparingDouble(Info::score).reversed())
-                .limit(n)
-                .toList();
+        long now = System.currentTimeMillis();
+        if (now - flaggedTime > 500) {
+            flaggedTime = now;
+            flaggedCache = chunks.values().stream()
+                    .filter(Info::flagged)
+                    .sorted(Comparator.comparingDouble(Info::score).reversed())
+                    .limit(30)
+                    .toList();
+        }
+        return flaggedCache.subList(0, Math.min(n, flaggedCache.size()));
     }
 
     private void log(String type, double x, double y, double z) {

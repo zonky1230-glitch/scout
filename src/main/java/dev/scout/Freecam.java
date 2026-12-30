@@ -1,6 +1,7 @@
 package dev.scout;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
@@ -27,7 +28,6 @@ public class Freecam {
             lastBody = body(client);
             lastFrame = System.nanoTime();
             oldCulling = client.chunkCullingEnabled;
-            client.chunkCullingEnabled = false;
         } else {
             client.chunkCullingEnabled = oldCulling;
         }
@@ -62,6 +62,9 @@ public class Freecam {
         long now = System.nanoTime();
         double seconds = Math.min(0.1, (now - lastFrame) / 1.0e9);
         lastFrame = now;
+        boolean inBlock = client.world != null
+                && client.world.getBlockState(BlockPos.ofFloored(pos)).isOpaqueFullCube();
+        client.chunkCullingEnabled = oldCulling && !inBlock;
         if (client.currentScreen != null) return;
 
         double forward = 0, side = 0, up = 0;
