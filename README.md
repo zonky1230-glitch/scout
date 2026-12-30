@@ -1,7 +1,7 @@
 # Scout: player and base detection for Fabric 1.21.11
 
 ## Build
-Option A (on a PC): install JDK 21, open this folder in a terminal, run
+Option A (on a PC): install JDK 25, open this folder in a terminal, run
 `gradlew.bat build` (Windows) or `./gradlew build` (Mac/Linux).
 The mod is `build/libs/scout-1.0.0.jar`.
 
