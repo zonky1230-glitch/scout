@@ -128,7 +128,7 @@ public class Predictor {
                 if (v.scattered()) scattered(world, random, origin, v, found);
                 else vein(world, random, origin, v, found);
             }
-            for (BlockPos p : found) out.add(new OreScanner.Found(p, v.ore(), false));
+            for (BlockPos p : found) out.add(new OreScanner.Found(p, v.ore(), false, false));
         }
         cache.put(key, out);
         return out;

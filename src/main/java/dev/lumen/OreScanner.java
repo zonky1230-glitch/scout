@@ -1,5 +1,6 @@
 package dev.lumen;
 
+import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.BlockPos;
@@ -13,7 +14,7 @@ import java.util.*;
 public class OreScanner {
     private static final long BUDGET_NANOS = 2_000_000; // 2 ms per tick
 
-    public record Found(BlockPos pos, Ore ore, boolean exposed) { }
+    public record Found(BlockPos pos, Ore ore, boolean exposed, boolean deep) { }
 
     private final Map<Long, List<Found>> cache = new HashMap<>();
     private final LinkedHashSet<Long> queue = new LinkedHashSet<>();
@@ -110,7 +111,8 @@ public class OreScanner {
             for (int y = 0; y < 16; y++)
                 for (int z = 0; z < 16; z++)
                     for (int x = 0; x < 16; x++) {
-                        Ore ore = Ore.of(section.getBlockState(x, y, z).getBlock());
+                        var block = section.getBlockState(x, y, z).getBlock();
+                        Ore ore = Ore.of(block);
                         if (ore == null) continue;
                         BlockPos pos = new BlockPos((cx << 4) + x, baseY + y, (cz << 4) + z);
                         boolean exposed = false;
@@ -121,7 +123,7 @@ public class OreScanner {
                                 break;
                             }
                         }
-                        found.add(new Found(pos, ore, exposed));
+                        found.add(new Found(pos, ore, exposed, Ore.isDeepslate(block)));
                     }
         }
         cache.put(key(cx, cz), found);
@@ -144,7 +146,11 @@ public class OreScanner {
                 for (int dz = -r; dz <= r; dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != r || System.nanoTime() > deadline) continue;
                     for (Found f : predictor.chunk(client.world, seed.getAsLong(), px + dx, pz + dz)) {
-                        if (c.shows(f.ore()) && !seen.contains(f.pos()) && stillPossible(client.world, f.pos())) {
+                        var block = client.world.getBlockState(f.pos()).getBlock();
+                        boolean deep = f.ore().hasDeepslate() && (Ore.isDeepslate(block)
+                                || block == Blocks.DEEPSLATE || block == Blocks.TUFF);
+                        if (c.wants(f.ore(), deep, f.pos().getY()) && !seen.contains(f.pos())
+                                && stillPossible(client.world, f.pos())) {
                             all.add(f);
                         }
                     }
@@ -174,7 +180,7 @@ public class OreScanner {
         cache.forEach((k, list) -> {
             if (Math.abs((int) (k >> 32) - px) > range || Math.abs((int) (long) k - pz) > range) return;
             for (Found f : list) {
-                if (c.shows(f.ore()) && (!c.exposedOnly || f.exposed())) all.add(f);
+                if (c.wants(f.ore(), f.deep(), f.pos().getY()) && (!c.exposedOnly || f.exposed())) all.add(f);
             }
         });
         double x = client.player.getX(), y = client.player.getY(), z = client.player.getZ();

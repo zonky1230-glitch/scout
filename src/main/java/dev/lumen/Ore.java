@@ -37,4 +37,13 @@ public enum Ore {
     }
 
     public static Ore of(Block block) { return BY_BLOCK.get(block); }
+
+    public static boolean isDeepslate(Block block) {
+        return block == Blocks.DEEPSLATE_DIAMOND_ORE || block == Blocks.DEEPSLATE_EMERALD_ORE
+                || block == Blocks.DEEPSLATE_GOLD_ORE || block == Blocks.DEEPSLATE_IRON_ORE
+                || block == Blocks.DEEPSLATE_REDSTONE_ORE || block == Blocks.DEEPSLATE_LAPIS_ORE
+                || block == Blocks.DEEPSLATE_COPPER_ORE || block == Blocks.DEEPSLATE_COAL_ORE;
+    }
+
+    public boolean hasDeepslate() { return this != DEBRIS && this != QUARTZ; }
 }

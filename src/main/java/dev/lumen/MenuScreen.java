@@ -18,10 +18,12 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 
 /** Custom drawn menu with animated switches. */
 public class MenuScreen extends Screen {
-    private static final int W = 320, H = 228, ROW = 18;
+    private static final int W = 320, H = 246, ROW = 18;
     private static final int ACCENT = 0x7C8CFF;
     private static final String[] TABS = {"Ores", "ESP", "Camera", "Keys", "Seed"};
     private static int tab;
@@ -115,6 +117,9 @@ public class MenuScreen extends Screen {
                 slider(g, x, y += ROW + 6, "Range (chunks)", 1, 12, () -> c.range, v -> c.range = (int) Math.round(v));
                 slider(g, x, y += ROW + 6, "Max boxes", 50, 1000, () -> c.maxBoxes,
                         v -> c.maxBoxes = (int) Math.round(v / 50) * 50);
+                toggle(g, x, y += ROW + 2, "Limit ore height", () -> c.limitHeight, v -> c.limitHeight = v);
+                heightRow(g, x, y += ROW, "Highest Y", () -> c.maxY, v -> c.maxY = Math.max(v, c.minY));
+                heightRow(g, x, y += ROW, "Lowest Y", () -> c.minY, v -> c.minY = Math.min(v, c.maxY));
             }
             case 2 -> {
                 toggle(g, x, y, "Freecam", () -> Lumen.camera.freecam(), v -> Lumen.camera.toggleFreecam());
@@ -155,16 +160,24 @@ public class MenuScreen extends Screen {
     private void ores(DrawContext g, int x, int y) {
         Config c = Lumen.config;
         toggle(g, x, y, "Ore ESP (X-ray)", () -> c.xray, v -> c.xray = v);
-        y += ROW + 4;
+        y += ROW + 2;
+        text(g, "Stone", x, y - 2, 0x6E7488);
+        text(g, "Deep", x + 30, y - 2, 0x6E7488);
+        y += 7;
         for (Ore ore : Ore.values()) {
             float a = ease("ore" + ore.name(), c.shows(ore));
             switchAt(g, x, y + 2, a);
-            text(g, ore.label, x + 30, y + 4, a > 0.5f ? 0xFFFFFF : 0x8A90A4);
-            hits.add(new Hit(x, y, 130, 16, v -> c.ores.put(ore.name(), !c.shows(ore)), false));
-            round(g, x + 136, y + 2, 12, 12, alpha(c.color(ore), open));
-            if (editing == ore) g.fill(x + 136, y + 15, x + 148, y + 16, alpha(0xFFFFFF, open));
-            hits.add(new Hit(x + 134, y, 16, 16, v -> editing = editing == ore ? null : ore, false));
-            y += 17;
+            hits.add(new Hit(x, y, 26, 16, v -> c.ores.put(ore.name(), !c.shows(ore)), false));
+            boolean deepOn = ore.hasDeepslate() && c.showsDeep(ore);
+            if (ore.hasDeepslate()) {
+                switchAt(g, x + 30, y + 2, ease("deep" + ore.name(), c.showsDeep(ore)));
+                hits.add(new Hit(x + 30, y, 26, 16, v -> c.deepOres.put(ore.name(), !c.showsDeep(ore)), false));
+            }
+            text(g, ore.label, x + 60, y + 4, c.shows(ore) || deepOn ? 0xFFFFFF : 0x8A90A4);
+            round(g, x + 146, y + 2, 12, 12, alpha(c.color(ore), open));
+            if (editing == ore) g.fill(x + 146, y + 15, x + 158, y + 16, alpha(0xFFFFFF, open));
+            hits.add(new Hit(x + 144, y, 16, 16, v -> editing = editing == ore ? null : ore, false));
+            y += 16;
         }
         int px = left + 180, py = top + 56;
         if (editing == null) {
@@ -202,6 +215,20 @@ public class MenuScreen extends Screen {
         switchAt(g, x, y + 2, a);
         text(g, name, x + 30, y + 4, a > 0.5f ? 0xFFFFFF : 0x8A90A4);
         hits.add(new Hit(x, y, 230, 16, v -> set.accept(!get.getAsBoolean()), false));
+    }
+
+    /** A number with -10, -1, +1 and +10 buttons, so exact heights are easy to set. */
+    private void heightRow(DrawContext g, int x, int y, String name, IntSupplier get, IntConsumer set) {
+        text(g, name + ": " + get.getAsInt(), x, y + 4, 0xC8CCDA);
+        int[] steps = {-10, -1, 1, 10};
+        for (int i = 0; i < steps.length; i++) {
+            int amount = steps[i], bx = x + 140 + i * 38;
+            String label = (amount > 0 ? "+" : "") + amount;
+            round(g, bx, y + 1, 34, 14, alpha(ACCENT, 0.2f * open));
+            text(g, label, bx + 17 - textRenderer.getWidth(label) / 2, y + 4, 0xFFFFFF);
+            hits.add(new Hit(bx, y + 1, 34, 14,
+                    v -> set.accept(Math.max(-64, Math.min(319, get.getAsInt() + amount))), false));
+        }
     }
 
     private void bar(DrawContext g, int x, int y, int w, float fraction, int rgb) {
