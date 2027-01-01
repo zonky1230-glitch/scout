@@ -6,4 +6,4 @@ Default keys: Right Shift menu, X ore ESP, G freecam, Left Alt (hold) freelook.
 Scroll changes freecam speed or freelook distance.
 
 Ore ESP shows only blocks the server has sent. Anti-xray can fake or hide ores.
-Seed-based prediction is not included yet.
+Seed prediction (Seed tab) covers diamonds and ancient debris on vanilla 1.21.11 generation.

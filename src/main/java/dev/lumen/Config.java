@@ -15,6 +15,8 @@ public class Config {
     public boolean fill = true;
     public boolean tracers = false;
     public boolean exposedOnly = false;
+    public boolean predict = false;
+    public String seed = "";
     public int range = 5;          // chunks
     public int maxBoxes = 300;
     public boolean freecamSmooth = true;

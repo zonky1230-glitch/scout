@@ -3,6 +3,7 @@ package dev.lumen;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
@@ -22,7 +23,7 @@ import java.util.function.DoubleSupplier;
 public class MenuScreen extends Screen {
     private static final int W = 320, H = 228, ROW = 18;
     private static final int ACCENT = 0x7C8CFF;
-    private static final String[] TABS = {"Ores", "ESP", "Camera", "Keys"};
+    private static final String[] TABS = {"Ores", "ESP", "Camera", "Keys", "Seed"};
     private static int tab;
 
     private record Hit(int x, int y, int w, int h, Consumer<Double> click, boolean draggable) { }
@@ -37,7 +38,20 @@ public class MenuScreen extends Screen {
     private float step;
     private int left, top;
 
+    private TextFieldWidget seedField;
+
     public MenuScreen() { super(Text.literal("Lumen")); }
+
+    @Override
+    protected void init() {
+        seedField = new TextFieldWidget(textRenderer, (width - W) / 2 + 12, (height - H) / 2 + 78, W - 24, 18,
+                Text.literal("World seed"));
+        seedField.setMaxLength(64);
+        seedField.setText(Lumen.config.seed);
+        seedField.setChangedListener(v -> Lumen.config.seed = v);
+        seedField.visible = tab == 4;
+        addDrawableChild(seedField);
+    }
 
     private static int alpha(int rgb, float a) {
         return (Math.max(4, (int) (a * 255)) << 24) | (rgb & 0xFFFFFF);
@@ -79,14 +93,14 @@ public class MenuScreen extends Screen {
 
         round(g, left, top, W, H, alpha(0x12141C, 0.94f * open));
         text(g, "LUMEN", left + 12, top + 9, ACCENT);
-        int tx = left + 72;
+        int tx = left + 58;
         for (int i = 0; i < TABS.length; i++) {
             final int index = i;
             float a = ease("tab" + i, tab == i);
-            round(g, tx, top + 5, 56, 16, alpha(ACCENT, (0.08f + 0.35f * a) * open));
-            text(g, TABS[i], tx + 28 - textRenderer.getWidth(TABS[i]) / 2, top + 9, a > 0.5f ? 0xFFFFFF : 0x9AA0B4);
-            hits.add(new Hit(tx, top + 5, 56, 16, v -> { tab = index; editing = null; binding = null; }, false));
-            tx += 60;
+            round(g, tx, top + 5, 48, 16, alpha(ACCENT, (0.08f + 0.35f * a) * open));
+            text(g, TABS[i], tx + 24 - textRenderer.getWidth(TABS[i]) / 2, top + 9, a > 0.5f ? 0xFFFFFF : 0x9AA0B4);
+            hits.add(new Hit(tx, top + 5, 48, 16, v -> { tab = index; editing = null; binding = null; }, false));
+            tx += 51;
         }
 
         int x = left + 12, y = top + 30;
@@ -111,14 +125,31 @@ public class MenuScreen extends Screen {
                 slider(g, x, y += ROW + 6, "Freelook distance", 1, 20, () -> c.freelookDistance,
                         v -> c.freelookDistance = v);
             }
-            default -> {
+            case 3 -> {
                 keyRow(g, x, y, "Open menu", Lumen.menuKey);
                 keyRow(g, x, y += ROW + 4, "Toggle ore ESP", Lumen.xrayKey);
                 keyRow(g, x, y += ROW + 4, "Toggle freecam", Lumen.freecamKey);
                 keyRow(g, x, y += ROW + 4, "Freelook (hold)", Lumen.freelookKey);
                 text(g, "Click a key, then press the new one. Esc cancels.", x, y + ROW + 10, 0x6E7488);
             }
+            default -> {
+                toggle(g, x, y, "Predict diamonds and ancient debris", () -> c.predict, v -> c.predict = v);
+                text(g, "World seed", x, y + 26, 0xC8CCDA);
+                Predictor p = Lumen.scanner.predictor();
+                String status = !c.xray ? "Turn on Ore ESP (X) to see predictions."
+                        : !c.predict ? "Prediction is off."
+                        : Predictor.seed().isEmpty() ? "Paste your seed above."
+                        : p.failed() ? "Could not load game data. Check latest.log."
+                        : p.ready() ? "Showing " + Lumen.scanner.predicted().size() + " predicted ores."
+                        : "Loading game data...";
+                text(g, status, x, y + 60, 0x9AA0B4);
+                text(g, "Small thin boxes are predictions, not confirmed.", x, y + 78, 0x6E7488);
+                text(g, "Server-specific ore seeds make them wrong.", x, y + 89, 0x6E7488);
+            }
         }
+        seedField.visible = tab == 4;
+        seedField.setPosition(left + 12, top + 70);
+        super.render(g, mouseX, mouseY, delta);
     }
 
     private void ores(DrawContext g, int x, int y) {
@@ -201,21 +232,22 @@ public class MenuScreen extends Screen {
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
-        if (click.button() != 0) return false;
+        if (click.button() != 0) return super.mouseClicked(click, doubled);
         for (Hit hit : List.copyOf(hits)) {
             if (click.x() >= hit.x() && click.x() < hit.x() + hit.w()
                     && click.y() >= hit.y() && click.y() < hit.y() + hit.h()) {
                 if (hit.draggable()) dragging = hit;
                 hit.click().accept(fraction(hit, click.x()));
+                setFocused(null);
                 return true;
             }
         }
-        return false;
+        return super.mouseClicked(click, doubled);
     }
 
     @Override
     public boolean mouseDragged(Click click, double offsetX, double offsetY) {
-        if (dragging == null) return false;
+        if (dragging == null) return super.mouseDragged(click, offsetX, offsetY);
         dragging.click().accept(fraction(dragging, click.x()));
         return true;
     }
@@ -223,6 +255,7 @@ public class MenuScreen extends Screen {
     @Override
     public boolean mouseReleased(Click click) {
         dragging = null;
+        super.mouseReleased(click);
         return true;
     }
 

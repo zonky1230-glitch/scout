@@ -32,5 +32,15 @@ public class WorldDraw {
                 GizmoDrawing.line(from, Vec3d.ofCenter(f.pos()), 0xC0000000 | rgb, 1.2f).ignoreOcclusion();
             }
         }
+
+        // Predictions are smaller, thin, unfilled boxes.
+        for (OreScanner.Found f : Lumen.scanner.predicted()) {
+            int argb = 0xFF000000 | (c.color(f.ore()) & 0xFFFFFF);
+            GizmoDrawing.box(new Box(f.pos()).contract(0.22), DrawStyle.stroked(argb, 1.2f)).ignoreOcclusion();
+            if (c.tracers && tracers++ < MAX_TRACERS) {
+                GizmoDrawing.line(from, Vec3d.ofCenter(f.pos()), 0x70000000 | (argb & 0xFFFFFF), 0.8f)
+                        .ignoreOcclusion();
+            }
+        }
     }
 }

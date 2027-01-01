@@ -20,6 +20,13 @@ public class OreScanner {
     private List<Found> visible = List.of();
     private ClientWorld lastWorld;
     private int ticks;
+    private final Predictor predictor = new Predictor();
+    private List<Found> predicted = List.of();
+    private String lastSeed = "";
+
+    public List<Found> predicted() { return predicted; }
+
+    public Predictor predictor() { return predictor; }
 
     public List<Found> visible() { return visible; }
 
@@ -27,6 +34,8 @@ public class OreScanner {
         cache.clear();
         queue.clear();
         visible = List.of();
+        predicted = List.of();
+        predictor.clear();
         lastWorld = null;
     }
 
@@ -42,6 +51,7 @@ public class OreScanner {
         }
         if (!Lumen.config.xray) {
             visible = List.of();
+            predicted = List.of();
             return;
         }
         ticks++;
@@ -73,7 +83,15 @@ public class OreScanner {
             scan(client.world, cx, cz);
         }
 
-        if (ticks % 5 == 0) rebuild(client, px, pz, range);
+        if (!Lumen.config.seed.equals(lastSeed)) {
+            lastSeed = Lumen.config.seed;
+            predictor.clear();
+            predicted = List.of();
+        }
+        if (ticks % 5 == 0) {
+            rebuild(client, px, pz, range);
+            predict(client, px, pz, range);
+        }
     }
 
     private void scan(ClientWorld world, int cx, int cz) {
@@ -107,6 +125,46 @@ public class OreScanner {
                     }
         }
         cache.put(key(cx, cz), found);
+    }
+
+    private void predict(MinecraftClient client, int px, int pz, int range) {
+        Config c = Lumen.config;
+        var seed = Predictor.seed();
+        if (!c.predict || seed.isEmpty() || !predictor.ready()) {
+            predicted = List.of();
+            return;
+        }
+        // Nearest chunks first, with a small time budget per pass.
+        long deadline = System.nanoTime() + BUDGET_NANOS;
+        List<Found> all = new ArrayList<>();
+        Set<BlockPos> seen = new HashSet<>();
+        for (Found f : visible) seen.add(f.pos());
+        for (int r = 0; r <= range; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r || System.nanoTime() > deadline) continue;
+                    for (Found f : predictor.chunk(client.world, seed.getAsLong(), px + dx, pz + dz)) {
+                        if (c.shows(f.ore()) && !seen.contains(f.pos()) && stillPossible(client.world, f.pos())) {
+                            all.add(f);
+                        }
+                    }
+                }
+            }
+        }
+        double x = client.player.getX(), y = client.player.getY(), z = client.player.getZ();
+        all.sort(Comparator.comparingDouble(f -> f.pos().getSquaredDistance(x, y, z)));
+        predicted = new ArrayList<>(all.subList(0, Math.min(all.size(), c.maxBoxes)));
+    }
+
+    /** False once the real block is visibly something else, for example after mining it. */
+    private static boolean stillPossible(ClientWorld world, BlockPos pos) {
+        var state = world.getBlockState(pos);
+        if (state.isAir()) return false;
+        if (Ore.of(state.getBlock()) != null) return true;
+        for (Direction side : Direction.values()) {
+            if (world.getBlockState(pos.offset(side)).isAir()) return false;
+        }
+        return true;
     }
 
     /** Picks the nearest matching ores, so drawing stays cheap. */
