@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches-ignore: [jar]
+    branches-ignore: [jar, ore-jar]
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,12 +14,12 @@ jobs:
         with: { distribution: temurin, java-version: '25' }
       - run: chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
-        with: { name: scout-mod, path: build/libs/*.jar }
-      - name: Save the jar on the jar branch
+        with: { name: lumen-mod, path: build/libs/*.jar }
+      - name: Save the jar on the ore-jar branch
         run: |
           mkdir /tmp/jar && cp build/libs/*.jar /tmp/jar/ && cd /tmp/jar
-          git init -q -b jar && git add . 
-          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Built jar"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" jar
+          git init -q -b ore-jar && git add . 
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Built Lumen jar"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" ore-jar
         env:
           GH_TOKEN: ${{ github.token }}

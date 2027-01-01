@@ -1,6 +1,6 @@
-package dev.scout.mixin;
+package dev.lumen.mixin;
 
-import dev.scout.Scout;
+import dev.lumen.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,11 +17,12 @@ public abstract class CameraMixin {
     @Shadow protected abstract void setRotation(float yaw, float pitch);
 
     @Inject(method = "update", at = @At("TAIL"))
-    private void scout$freecam(World area, Entity focused, boolean third, boolean inverse, float tickDelta, CallbackInfo ci) {
-        if (!Scout.freecam.active()) return;
-        Scout.freecam.move();
-        setRotation(Scout.freecam.yaw, Scout.freecam.pitch);
-        setPos(Scout.freecam.pos.x, Scout.freecam.pos.y, Scout.freecam.pos.z);
-        thirdPerson = true; // draw your own body
+    private void lumen$camera(World area, Entity focused, boolean third, boolean inverse, float tickDelta, CallbackInfo ci) {
+        CameraControl cam = Lumen.camera;
+        if (!cam.active()) return;
+        cam.frame(tickDelta);
+        setRotation(cam.yaw(), cam.pitch());
+        setPos(cam.pos().x, cam.pos().y, cam.pos().z);
+        thirdPerson = true;
     }
 }

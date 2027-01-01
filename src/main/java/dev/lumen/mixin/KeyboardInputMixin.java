@@ -1,6 +1,6 @@
-package dev.scout.mixin;
+package dev.lumen.mixin;
 
-import dev.scout.Scout;
+import dev.lumen.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -13,8 +13,8 @@ import net.minecraft.util.math.Vec2f;
 @Mixin(KeyboardInput.class)
 public class KeyboardInputMixin extends Input {
     @Inject(method = "tick", at = @At("TAIL"))
-    private void scout$holdStill(CallbackInfo ci) {
-        if (!Scout.freecam.active()) return;
+    private void lumen$holdStill(CallbackInfo ci) {
+        if (!Lumen.camera.freecam()) return; // freelook lets you keep walking
         playerInput = PlayerInput.DEFAULT;
         movementVector = Vec2f.ZERO;
     }
